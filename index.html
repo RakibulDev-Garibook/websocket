@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flutter News — Live WebSocket Studio</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.1rem;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .status-pill.connected {
+      background: rgba(34, 197, 94, 0.15);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ws-url {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      main { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      gap: 10px;
+    }
+
+    h2 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    label span.req { color: var(--accent); }
+
+    input, textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 76px;
+    }
+
+    .img-preview {
+      margin-top: 6px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      max-height: 140px;
+      display: none;
+    }
+
+    .img-preview img {
+      width: 100%;
+      height: 140px;
+      object-fit: cover;
+      display: block;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: 0.15s;
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0f172a;
+      width: 100%;
+      padding: 11px;
+      font-size: 0.95rem;
+      margin-top: 4px;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover { background: var(--border); }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.3);
+      padding: 4px 10px;
+      font-size: 0.75rem;
+    }
+
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.28);
+      color: #fff;
+    }
+
+    .news-body-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .btn-chip {
+      background: var(--bg);
+      color: var(--muted);
+      border-color: var(--border);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+    }
+
+    .btn-chip.active {
+      background: rgba(56, 189, 248, 0.18);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .feed {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      height: calc(100vh - 260px);
+      min-height: 420px;
+      max-height: 760px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 8px;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .feed::-webkit-scrollbar { width: 8px; }
+    .feed::-webkit-scrollbar-track { background: transparent; }
+    .feed::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+    }
+    .feed::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    .news-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 140px minmax(0, 1fr);
+      flex-shrink: 0;
+      min-width: 0;
+      transition: border-color 0.2s;
+    }
+
+    .news-item.no-image {
+      grid-template-columns: 1fr;
+    }
+
+    .news-item.new-flash {
+      border-color: var(--accent);
+      animation: flash 1.4s ease;
+    }
+
+    @keyframes flash {
+      from { background: rgba(56, 189, 248, 0.18); }
+      to { background: var(--bg); }
+    }
+
+    @media (max-width: 600px) {
+      .news-item { grid-template-columns: 1fr; }
+    }
+
+    .news-item img {
+      width: 140px;
+      height: 112px;
+      object-fit: cover;
+      display: block;
+      background: var(--surface-2);
+    }
+
+    .news-body {
+      padding: 12px 14px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .news-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+      overflow-wrap: anywhere;
+    }
+
+    .news-title a {
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .news-title a:hover { color: var(--accent); }
+
+    .news-desc {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .tag {
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+    }
+
+    .tag.src {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fcd34d;
+    }
+
+    .tag.null-pill {
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--muted);
+    }
+
+    .tag.currents {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+    }
+
+    .tag.admin {
+      background: rgba(168, 85, 247, 0.18);
+      color: #d8b4fe;
+    }
+
+    .log-panel {
+      grid-column: 1 / -1;
+    }
+
+    .log-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      max-height: 190px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-line { word-break: break-word; }
+    .log-in { color: #86efac; }
+    .log-out { color: #7dd3fc; }
+    .log-sys { color: var(--muted); }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--success);
+      color: #052e16;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.2s;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .form-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>Flutter News WebSocket Studio</span>
+      <span id="statusPill" class="status-pill"><span class="dot"></span>Disconnected</span>
+    </div>
+    <div class="header-actions">
+      <code id="wsUrlLabel" class="ws-url"></code>
+      <button id="copyUrlBtn" class="btn-secondary" type="button">Copy URL</button>
+      <button id="reconnectBtn" class="btn-secondary" type="button">Reconnect</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Post News Form -->
+    <section class="card form-card">
+      <div class="card-header">
+        <div>
+          <h2>Post News Article</h2>
+          <p class="muted">Broadcasts live to Flutter, Postman &amp; all connected clients</p>
+        </div>
+        <button id="fillSampleBtn" class="btn-secondary" type="button">Fill Sample</button>
+      </div>
+
+      <form id="newsForm">
+        <div class="field">
+          <label for="title">title <span class="req">*</span></label>
+          <input id="title" required placeholder="e.g. Breaking: Flutter Update Released" />
+        </div>
+
+        <div class="field">
+          <label for="description">description <span class="req">*</span></label>
+          <textarea id="description" required placeholder="Write a short summary for your news card..."></textarea>
+        </div>
+
+        <div class="field">
+          <label for="url">url</label>
+          <input id="url" type="url" placeholder="https://example.com/news/my-article" />
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="author">author (blank = null)</label>
+            <input id="author" placeholder="Your name" />
+          </div>
+          <div class="field">
+            <label for="language">language (blank = null)</label>
+            <input id="language" value="en" placeholder="en" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="image">image URL (blank = null)</label>
+          <input id="image" type="url" placeholder="https://picsum.photos/seed/demo/800/450" />
+          <div id="imgPreviewWrap" class="img-preview">
+            <img id="imgPreview" alt="Preview" />
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="category">category (comma-separated)</label>
+            <input id="category" value="technology, flutter" placeholder="technology, mobile" />
+          </div>
+          <div class="field">
+            <label for="sourceCategory">source_category (comma-separated)</label>
+            <input id="sourceCategory" value="tech" placeholder="tech, software" />
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="newsId">id (optional, auto if blank)</label>
+            <input id="newsId" placeholder="news-100" />
+          </div>
+          <div class="field">
+            <label for="published">published (ISO, auto if blank)</label>
+            <input id="published" placeholder="2026-12-29T10:20:00Z" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn-primary" type="submit">Publish Live via WebSocket</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Live Feed -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Live News Feed <span id="feedCount" class="muted"></span></h2>
+          <p class="muted">Updates in real time whenever a message arrives</p>
+        </div>
+        <button id="refreshBtn" class="btn-secondary" type="button">Get All</button>
+      </div>
+
+      <div id="filters" class="filters">
+        <button class="btn-chip active" data-cat="all" type="button">all</button>
+        <button class="btn-chip" data-cat="technology" type="button">technology</button>
+        <button class="btn-chip" data-cat="business" type="button">business</button>
+        <button class="btn-chip" data-cat="sports" type="button">sports</button>
+        <button class="btn-chip" data-cat="science" type="button">science</button>
+        <button class="btn-chip" data-cat="health" type="button">health</button>
+      </div>
+
+      <div id="feed" class="feed"></div>
+    </section>
+
+    <!-- WebSocket Log -->
+    <section class="card log-panel">
+      <div class="card-header">
+        <h2>WebSocket Message Log</h2>
+        <div class="header-actions">
+          <button id="pingBtn" class="btn-secondary" type="button">Send Ping</button>
+          <button id="clearLogBtn" class="btn-secondary" type="button">Clear Log</button>
+        </div>
+      </div>
+      <div id="logBox" class="log-box"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast">Published!</div>
+
+  <script>
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = location.host
+      ? `${proto}//${location.host}/ws`
+      : 'ws://localhost:8080/ws';
+    document.getElementById('wsUrlLabel').textContent = wsUrl;
+
+    const statusPill = document.getElementById('statusPill');
+    const feedEl = document.getElementById('feed');
+    const feedCount = document.getElementById('feedCount');
+    const logBox = document.getElementById('logBox');
+    const toast = document.getElementById('toast');
+
+    let ws = null;
+    let articles = [];
+    let currentsIds = new Set();
+    let reconnectTimer = null;
+    let manualClose = false;
+    let reconnectDelay = 2000;
+
+    function showToast(msg, isError = false) {
+      toast.textContent = msg;
+      toast.style.background = isError ? 'var(--danger)' : 'var(--success)';
+      toast.style.color = isError ? '#ffffff' : '#052e16';
+      toast.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toast.classList.remove('show'), 2600);
+    }
+
+    function log(direction, text) {
+      const line = document.createElement('div');
+      line.className = `log-line log-${direction}`;
+      const time = new Date().toLocaleTimeString();
+      const arrow = direction === 'in' ? '←' : direction === 'out' ? '→' : '•';
+      const maxLen = 320;
+      const preview = text.length > maxLen
+        ? `${text.slice(0, maxLen)}… (${text.length} chars)`
+        : text;
+      line.textContent = `[${time}] ${arrow} ${preview}`;
+      logBox.prepend(line);
+      while (logBox.children.length > 40) {
+        logBox.lastChild.remove();
+      }
+    }
+
+    function setConnected(connected, label = null) {
+      statusPill.classList.toggle('connected', connected);
+      const text = label || (connected ? 'Connected' : 'Disconnected');
+      statusPill.innerHTML = `<span class="dot"></span>${text}`;
+    }
+
+    function scheduleReconnect() {
+      if (manualClose || reconnectTimer) return;
+      setConnected(false, `Reconnecting (${reconnectDelay / 1000}s)...`);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        reconnectDelay = Math.min(reconnectDelay * 1.5, 10000);
+        connect();
+      }, reconnectDelay);
+    }
+
+    function connect() {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      manualClose = false;
+      if (ws) {
+        ws.onclose = null;
+        ws.onerror = null;
+        ws.onmessage = null;
+        ws.close();
+      }
+      log('sys', `Connecting to ${wsUrl} ...`);
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch (err) {
+        log('sys', `Failed to create WebSocket: ${err}`);
+        scheduleReconnect();
+        return;
+      }
+
+      ws.onopen = () => {
+        reconnectDelay = 2000;
+        setConnected(true);
+        log('sys', 'WebSocket connected.');
+      };
+
+      ws.onclose = () => {
+        setConnected(false);
+        log('sys', 'WebSocket disconnected.');
+        scheduleReconnect();
+      };
+
+      ws.onerror = () => {
+        log('sys', `Could not connect to ${wsUrl}. Make sure "dart run server.dart" is running and open http://localhost:8080.`);
+      };
+
+      ws.onmessage = (event) => {
+        log('in', event.data);
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'news_list' && Array.isArray(msg.data)) {
+            articles = msg.data;
+            currentsIds = new Set(Array.isArray(msg.currentsIds) ? msg.currentsIds : []);
+            renderFeed();
+          } else if (msg.type === 'news' && msg.data) {
+            if (msg.source === 'currents') {
+              currentsIds.add(msg.data.id);
+            } else {
+              currentsIds.delete(msg.data.id);
+            }
+            prependOrReplaceCard(msg.data);
+          } else if (msg.type === 'delete' && msg.id) {
+            articles = articles.filter((a) => a.id !== msg.id);
+            currentsIds.delete(msg.id);
+            const node = feedEl.querySelector(`[data-article-id="${CSS.escape(msg.id)}"]`);
+            if (node) node.remove();
+            updateFeedCount();
+            if (articles.length === 0) renderFeed();
+            showToast(`Deleted ${msg.id}`);
+          } else if (msg.type === 'error' && msg.message) {
+            showToast(msg.message, true);
+          }
+        } catch (err) {
+          log('sys', `JSON parse error: ${err}`);
+        }
+      };
+    }
+
+    function send(payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        showToast('Not connected to WebSocket');
+        return false;
+      }
+      const raw = JSON.stringify(payload);
+      ws.send(raw);
+      log('out', raw);
+      return true;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[c]);
+    }
+
+    function updateFeedCount() {
+      feedCount.textContent = `(${articles.length})`;
+    }
+
+    function buildCardHtml(a, flashId = null) {
+      const hasImg = Boolean(a.image);
+      const cats = (a.category || []).map((c) => `<span class="tag">${escapeHtml(c)}</span>`).join('');
+      const srcCats = (a.source_category || []).map((c) => `<span class="tag src">${escapeHtml(c)}</span>`).join('');
+      const author = a.author ? escapeHtml(a.author) : '<span class="tag null-pill">author: null</span>';
+      const lang = a.language ? escapeHtml(a.language) : '<span class="tag null-pill">lang: null</span>';
+      const dateStr = a.published ? new Date(a.published).toLocaleString() : '';
+      const isCurrents = currentsIds.has(a.id);
+      const sourceBadge = isCurrents
+        ? '<span class="tag currents">Currents API</span>'
+        : '<span class="tag admin">Admin Post</span>';
+      const deleteBtn = isCurrents
+        ? ''
+        : `<button class="btn-danger" type="button" data-delete-id="${escapeHtml(a.id)}">Delete</button>`;
+
+      return `
+        <article data-article-id="${escapeHtml(a.id)}" class="news-item ${hasImg ? '' : 'no-image'} ${a.id === flashId ? 'new-flash' : ''}">
+          ${hasImg ? `<img loading="lazy" decoding="async" src="${escapeHtml(a.image)}" alt="" onerror="this.closest('.news-item').classList.add('no-image'); this.remove();" />` : ''}
+          <div class="news-body">
+            <div class="news-body-top">
+              <div class="news-title">
+                <a href="${escapeHtml(a.url || '#')}" target="_blank" rel="noopener">${escapeHtml(a.title)}</a>
+              </div>
+              ${deleteBtn}
+            </div>
+            <p class="news-desc">${escapeHtml(a.description)}</p>
+            <div class="meta">
+              ${sourceBadge}
+              <span>${escapeHtml(a.id)}</span> ·
+              <span>${author}</span> ·
+              <span>${lang}</span> ·
+              <span>${escapeHtml(dateStr)}</span>
+            </div>
+            <div class="meta" style="margin-top:6px;">${cats}${srcCats}</div>
+          </div>
+        </article>
+      `;
+    }
+
+    function prependOrReplaceCard(article) {
+      articles = articles.filter((a) => a.id !== article.id);
+      articles.unshift(article);
+      updateFeedCount();
+
+      const emptyMsg = feedEl.querySelector(':scope > p.muted');
+      if (emptyMsg) emptyMsg.remove();
+
+      const existing = feedEl.querySelector(`[data-article-id="${CSS.escape(article.id)}"]`);
+      if (existing) existing.remove();
+
+      const tpl = document.createElement('template');
+      tpl.innerHTML = buildCardHtml(article, article.id).trim();
+      feedEl.prepend(tpl.content.firstElementChild);
+    }
+
+    function renderFeed() {
+      updateFeedCount();
+      if (articles.length === 0) {
+        feedEl.innerHTML = '<p class="muted">No news articles match this filter.</p>';
+        return;
+      }
+      feedEl.innerHTML = articles.map((a) => buildCardHtml(a)).join('');
+    }
+
+    function splitCsv(val) {
+      return val.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+
+    document.getElementById('newsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const authorVal = document.getElementById('author').value.trim();
+      const imageVal = document.getElementById('image').value.trim();
+      const langVal = document.getElementById('language').value.trim();
+      const idVal = document.getElementById('newsId').value.trim();
+      const pubVal = document.getElementById('published').value.trim();
+      const urlVal = document.getElementById('url').value.trim();
+
+      const article = {
+        id: idVal || `news-${Date.now()}`,
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        url: urlVal || `https://example.com/news/${Date.now()}`,
+        author: authorVal || null,
+        image: imageVal || null,
+        language: langVal || null,
+        category: splitCsv(document.getElementById('category').value),
+        source_category: splitCsv(document.getElementById('sourceCategory').value),
+        published: pubVal || new Date().toISOString(),
+      };
+
+      if (send({ type: 'publish', data: article })) {
+        showToast('Published to all clients!');
+        document.getElementById('title').value = '';
+        document.getElementById('description').value = '';
+        document.getElementById('newsId').value = '';
+        document.getElementById('published').value = '';
+      }
+    });
+
+    document.getElementById('image').addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      const wrap = document.getElementById('imgPreviewWrap');
+      const img = document.getElementById('imgPreview');
+      if (val) {
+        img.src = val;
+        wrap.style.display = 'block';
+      } else {
+        wrap.style.display = 'none';
+      }
+    });
+
+    document.getElementById('fillSampleBtn').addEventListener('click', () => {
+      const seed = Math.floor(Math.random() * 1000);
+      document.getElementById('title').value = `Live Breaking Update #${seed}`;
+      document.getElementById('description').value =
+        'Posted from the visual WebSocket Studio so you can verify instant updates in your Flutter News app.';
+      document.getElementById('url').value = `https://example.com/news/update-${seed}`;
+      document.getElementById('author').value = 'Studio Publisher';
+      document.getElementById('language').value = 'en';
+      const imgUrl = `https://picsum.photos/seed/live-${seed}/800/450`;
+      document.getElementById('image').value = imgUrl;
+      document.getElementById('imgPreview').src = imgUrl;
+      document.getElementById('imgPreviewWrap').style.display = 'block';
+      document.getElementById('category').value = 'technology, mobile';
+      document.getElementById('sourceCategory').value = 'breaking, tech';
+      document.getElementById('published').value = new Date().toISOString();
+    });
+
+    document.getElementById('filters').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-cat]');
+      if (!btn) return;
+      document.querySelectorAll('#filters .btn-chip').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      send({ type: 'filter', category: btn.dataset.cat });
+    });
+
+    feedEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-delete-id]');
+      if (!btn) return;
+      const id = btn.dataset.deleteId;
+      send({ type: 'delete', id });
+    });
+
+    document.getElementById('copyUrlBtn').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(wsUrl);
+      showToast('WebSocket URL copied!');
+    });
+
+    document.getElementById('reconnectBtn').addEventListener('click', connect);
+    document.getElementById('refreshBtn').addEventListener('click', () => send({ type: 'get_all' }));
+    document.getElementById('pingBtn').addEventListener('click', () => send({ type: 'ping' }));
+    document.getElementById('clearLogBtn').addEventListener('click', () => { logBox.innerHTML = ''; });
+
+    connect();
+  </script>
+</body>
+</html>

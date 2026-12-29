@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: flutter-news-ws
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: CURRENTSAPI_NEWS_KEY
+        sync: false
+      - key: CURRENTS_DAILY_LIMIT
+        value: "240"
+      - key: CURRENTS_INTERVAL_SECONDS
+        value: "360"
+      - key: CURRENTS_PAGE_SIZE
+        value: "200"
+      - key: CURRENTS_LANGUAGE
+        value: en
