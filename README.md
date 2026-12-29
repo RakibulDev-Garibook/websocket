@@ -118,7 +118,11 @@ class NewsSocketService {
           ..addAll(list);
       } else if (type == 'news') {
         final item = News.fromJson(json['data'] as Map<String, dynamic>);
+        articles.removeWhere((a) => a.id == item.id);
         articles.insert(0, item);
+      } else if (type == 'delete') {
+        final id = json['id']?.toString();
+        articles.removeWhere((a) => a.id == id);
       }
 
       return List<News>.unmodifiable(articles);

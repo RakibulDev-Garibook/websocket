@@ -276,7 +276,7 @@ Future<void> _handleRequest(HttpRequest request) async {
         throw const FormatException('Expected a JSON object matching News.');
       }
       final article = _normalizeNews(decoded);
-      _addAdminArticle(article);
+      await _addAdminArticle(article);
       _broadcastNews(article, source: 'admin');
       print('[POST] Broadcasted ${article['id']}: ${article['title']}');
       request.response.statusCode = HttpStatus.created;
@@ -297,7 +297,7 @@ Future<void> _handleRequest(HttpRequest request) async {
         'error': 'Currents API articles cannot be deleted. Only admin-posted news can be deleted.',
       }));
     } else {
-      final removed = _deleteNewsById(id);
+      final removed = await _deleteNewsById(id);
       if (removed) {
         print('[DELETE] Removed admin article $id');
         request.response.write(jsonEncode({
@@ -480,8 +480,9 @@ void _handleClientMessage(ClientSession session, dynamic rawMessage) {
         return;
       }
       final article = _normalizeNews(data);
-      _addAdminArticle(article);
-      _broadcastNews(article, source: 'admin');
+      unawaited(_addAdminArticle(article).then((_) {
+        _broadcastNews(article, source: 'admin');
+      }));
       break;
 
     case 'delete':
@@ -501,15 +502,16 @@ void _handleClientMessage(ClientSession session, dynamic rawMessage) {
         });
         return;
       }
-      final removed = _deleteNewsById(id);
-      if (!removed) {
-        session.sendJson({
-          'type': 'error',
-          'message': 'Article "$id" not found.',
-        });
-      } else {
-        print('[DEL] ${session.id} deleted admin article $id');
-      }
+      unawaited(_deleteNewsById(id).then((removed) {
+        if (!removed) {
+          session.sendJson({
+            'type': 'error',
+            'message': 'Article "$id" not found.',
+          });
+        } else {
+          print('[DEL] ${session.id} deleted admin article $id');
+        }
+      }));
       break;
 
     default:
@@ -538,7 +540,7 @@ void _broadcastNews(Map<String, dynamic> article, {required String source}) {
   }
 }
 
-void _addAdminArticle(Map<String, dynamic> article) {
+Future<void> _addAdminArticle(Map<String, dynamic> article) async {
   final id = article['id']?.toString() ?? '';
   _currentsIds.remove(id);
   _adminArticles.removeWhere((item) => item['id'] == id);
@@ -546,22 +548,35 @@ void _addAdminArticle(Map<String, dynamic> article) {
   _newsStore.removeWhere((item) => item['id'] == id);
   _newsStore.insert(0, article);
   _trimStore();
-  unawaited(_saveState());
+  await _saveState();
 }
 
-bool _deleteNewsById(String id) {
+Future<bool> _deleteNewsById(String id) async {
   if (_currentsIds.contains(id)) return false;
-  final before = _newsStore.length;
+  final beforeStore = _newsStore.length;
+  final beforeAdmin = _adminArticles.length;
   _newsStore.removeWhere((item) => item['id'] == id);
   _adminArticles.removeWhere((item) => item['id'] == id);
-  if (_newsStore.length == before) return false;
-  unawaited(_saveState());
+  if (_newsStore.length == beforeStore && _adminArticles.length == beforeAdmin) {
+    return false;
+  }
+  await _saveState();
+  print(
+    '[Cache] Updated after delete "$id" '
+    '(total=${_newsStore.length}, admin=${_adminArticles.length})',
+  );
 
   for (final client in _clients.toList()) {
     if (!client.rawMode) {
       client.sendJson({
         'type': 'delete',
         'id': id,
+      });
+      client.sendJson({
+        'type': 'news_list',
+        'filter': client.categoryFilter,
+        'data': _filterNews(client.categoryFilter),
+        'currentsIds': _currentsIds.toList(),
       });
     }
   }
@@ -665,7 +680,7 @@ Future<void> _loadState() async {
     }
 
     final cachedArticles = decoded['articles'];
-    if (cachedArticles is List && cachedArticles.isNotEmpty) {
+    if (cachedArticles is List) {
       _newsStore
         ..clear()
         ..addAll(cachedArticles
@@ -703,19 +718,41 @@ Future<void> _loadState() async {
   }
 }
 
-Future<void> _saveState() async {
-  try {
-    await _stateFile.writeAsString(jsonEncode({
-      'dateUtc': _quotaDateUtc,
-      'requestsUsed': _requestsUsedToday,
-      'lastFetchAt': _lastFetchAt?.toIso8601String(),
-      'currentsIds': _currentsIds.toList(),
-      'adminArticles': _adminArticles,
-      'articles': _newsStore,
-    }));
-  } catch (e) {
-    print('[Currents] Could not save cache state: $e');
-  }
+Future<void> _saveChain = Future<void>.value();
+
+Future<void> _saveState() {
+  _saveChain = _saveChain.then((_) async {
+    try {
+      final payload = jsonEncode({
+        'dateUtc': _quotaDateUtc,
+        'requestsUsed': _requestsUsedToday,
+        'lastFetchAt': _lastFetchAt?.toIso8601String(),
+        'currentsIds': _currentsIds.toList(),
+        'adminArticles': _adminArticles,
+        'articles': _newsStore,
+      });
+      final tmpFile = File('${_stateFile.path}.tmp');
+      await tmpFile.writeAsString(payload, flush: true);
+      if (await _stateFile.exists()) {
+        await _stateFile.delete();
+      }
+      await tmpFile.rename(_stateFile.path);
+    } catch (e) {
+      try {
+        await _stateFile.writeAsString(jsonEncode({
+          'dateUtc': _quotaDateUtc,
+          'requestsUsed': _requestsUsedToday,
+          'lastFetchAt': _lastFetchAt?.toIso8601String(),
+          'currentsIds': _currentsIds.toList(),
+          'adminArticles': _adminArticles,
+          'articles': _newsStore,
+        }), flush: true);
+      } catch (inner) {
+        print('[Currents] Could not save cache state: $inner');
+      }
+    }
+  });
+  return _saveChain;
 }
 
 Future<void> _fetchCurrentsNews({required String reason}) async {
